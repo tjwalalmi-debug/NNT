@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام الجداول المتقدم</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --bg: #eef0f4;
+            --surface: #ffffff;
+            --card: #ffffff;
+            --border: #c8cdd5;
+            --border-light: #e2e5ea;
+            --fg: #1e293b;
+            --muted: #64748b;
+            --accent: #059669;
+            --accent-dim: rgba(5,150,105,0.07);
+            --accent-glow: rgba(5,150,105,0.12);
+            --gold: #d97706;
+            --danger: #dc2626;
+            --header-bg: #f6f8fa;
+            --hover-row: rgba(5,150,105,0.04);
+            --stripe: rgba(0,0,0,0.015);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background: var(--bg);
+            color: var(--fg);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .top-nav {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            box-shadow: 0 1px 6px rgba(0,0,0,0.04);
+        }
+        .nav-inner { max-width: 1600px; margin: 0 auto; padding: 10px 20px; }
+        .nav-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+        .logo-area { display: flex; align-items: center; gap: 10px; }
+        .logo-icon {
+            width: 34px; height: 34px;
+            background: linear-gradient(135deg, var(--accent), #047857);
+            border-radius: 9px;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 8px var(--accent-glow);
+        }
+        .logo-text { font-weight: 900; font-size: 18px; color: var(--fg); }
+        .stats-bar { display: flex; align-items: center; gap: 20px; font-size: 13px; color: var(--muted); }
+        .stat-item { display: flex; align-items: center; gap: 6px; }
+        .stat-val { color: var(--accent); font-weight: 700; }
+        .conn-dot {
+            width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-left: 4px;
+            transition: background 0.3s;
+        }
+        .conn-dot.on { background: var(--accent); box-shadow: 0 0 6px var(--accent-glow); }
+        .conn-dot.off { background: var(--danger); box-shadow: 0 0 6px rgba(220,38,38,0.2); }
+
+        .tables-row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+        .tbl-btn {
+            width: 52px; height: 34px; border-radius: 8px;
+            border: 1px solid var(--border); background: var(--surface);
+            color: var(--muted); font-family: 'Tajawal', sans-serif;
+            font-weight: 700; font-size: 14px; cursor: pointer;
+            transition: all 0.2s; position: relative; overflow: hidden;
+        }
+        .tbl-btn::after {
+            content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+            background: var(--accent); transform: scaleX(0); transition: transform 0.2s;
+        }
+        .tbl-btn:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
+        .tbl-btn:hover::after { transform: scaleX(1); }
+        .tbl-btn.active {
+            background: var(--accent); color: #fff; border-color: var(--accent);
+            box-shadow: 0 2px 12px var(--accent-glow); font-weight: 900;
+        }
+        .tbl-btn.active::after { display: none; }
+        .tbl-btn.has-data::before {
+            content: ''; position: absolute; top: 4px; left: 4px;
+            width: 5px; height: 5px; background: var(--gold); border-radius: 50%;
+        }
+        .tbl-btn.active.has-data::before { background: #fff; }
+
+        .main-area { margin-top: 120px; padding: 20px; position: relative; z-index: 1; }
+        .table-card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 14px; overflow: hidden;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+            animation: cardIn 0.35s ease-out;
+            position: relative;
+        }
+        @keyframes cardIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+        .card-header {
+            background: var(--header-bg); padding: 14px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between;
+            flex-wrap: wrap; gap: 10px;
+        }
+        .card-title { display: flex; align-items: center; gap: 10px; }
+        .card-title h2 { font-weight: 900; font-size: 17px; color: var(--fg); }
+        .live-dot {
+            width: 7px; height: 7px; background: var(--accent); border-radius: 50%;
+            animation: livePulse 2s ease-in-out infinite;
+        }
+        @keyframes livePulse {
+            0%,100% { opacity: 1; box-shadow: 0 0 0 0 var(--accent-glow); }
+            50% { opacity: 0.4; box-shadow: 0 0 8px 4px var(--accent-glow); }
+        }
+        .saving-indicator {
+            display: none; align-items: center; gap: 6px;
+            font-size: 11px; color: var(--muted); font-weight: 700;
+        }
+        .saving-indicator.visible { display: flex; }
+        .saving-indicator i { color: var(--gold); font-size: 13px; }
+
+        .card-actions { display: flex; gap: 8px; }
+        .act-btn {
+            padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border);
+            background: var(--surface); color: var(--muted); font-family: 'Tajawal', sans-serif;
+            font-weight: 700; font-size: 12px; cursor: pointer; transition: all 0.2s;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .act-btn:hover { border-color: var(--fg); color: var(--fg); }
+        .act-btn.danger:hover { border-color: var(--danger); color: var(--danger); background: rgba(220,38,38,0.04); }
+        .act-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .table-scroll { overflow: auto; max-height: calc(100vh - 200px); }
+        table { width: 100%; border-collapse: collapse; min-width: 1100px; }
+
+        thead th {
+            position: sticky; top: 0; z-index: 1;
+            background: var(--header-bg); padding: 10px 8px;
+            font-weight: 700; font-size: 12px; color: var(--accent);
+            border-bottom: 2px solid var(--border); border-left: 1px solid var(--border);
+            text-align: center; white-space: nowrap; user-select: none;
+        }
+        thead th:first-child {
+            border-right: 1px solid var(--border);
+            width: 58px; min-width: 58px;
+        }
+        thead th:first-child {
+            position: sticky; right: 0; z-index: 4;
+            background: #f1f3f6;
+            box-shadow: -3px 0 6px rgba(0,0,0,0.05);
+        }
+        tbody td:first-child {
+            position: sticky; right: 0; z-index: 2;
+            background: var(--surface);
+            box-shadow: -3px 0 6px rgba(0,0,0,0.04);
+        }
+        tbody tr:nth-child(even) td:first-child { background: #fafbfc; }
+
+        .th-inner { display: flex; align-items: center; justify-content: center; gap: 4px; }
+        .micro-btn {
+            width: 22px; height: 22px; border-radius: 5px;
+            border: 1px solid var(--border-light); background: var(--surface);
+            color: var(--muted); font-size: 9px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.15s; flex-shrink: 0;
+        }
+        .micro-btn.paste:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+        .micro-btn.copy:hover { border-color: #2563eb; color: #2563eb; background: rgba(37,99,235,0.06); }
+        .micro-btn.clear:hover { border-color: var(--danger); color: var(--danger); background: rgba(220,38,38,0.05); }
+
+        tbody tr { transition: background 0.1s; }
+        tbody tr:hover { background: var(--hover-row); }
+        tbody tr:nth-child(even) { background: var(--stripe); }
+        tbody tr:nth-child(even):hover { background: var(--hover-row); }
+        tbody td {
+            padding: 0; border-left: 1px solid var(--border-light);
+            border-bottom: 1px solid var(--border-light);
+            text-align: center; height: 34px; font-size: 13px;
+        }
+        tbody td:first-child { border-right: 1px solid var(--border); }
+        .row-num {
+            display: flex; align-items: center; justify-content: center;
+            height: 100%; font-weight: 700; color: var(--muted); font-size: 12px;
+            background: rgba(0,0,0,0.02); font-variant-numeric: tabular-nums;
+        }
+        td[contenteditable="true"] {
+            outline: none; padding: 0 6px; color: var(--fg); cursor: text;
+            transition: all 0.15s; font-variant-numeric: tabular-nums; min-width: 70px;
+        }
+        td[contenteditable="true"]:focus {
+            background: var(--accent-dim); box-shadow: inset 0 0 0 1.5px var(--accent);
+            z-index: 1; position: relative;
+        }
+        td[contenteditable="true"].cell-error {
+            background: rgba(220,38,38,0.06); box-shadow: inset 0 0 0 1.5px var(--danger);
+        }
+
+        .overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.3);
+            backdrop-filter: blur(6px); z-index: 100;
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; pointer-events: none; transition: opacity 0.2s;
+        }
+        .overlay.visible { opacity: 1; pointer-events: all; }
+        .dialog {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 14px; padding: 24px; width: 92%; max-width: 480px;
+            transform: translateY(12px) scale(0.97);
+            transition: transform 0.25s cubic-bezier(0.4,0,0.2,1);
+            box-shadow: 0 16px 48px rgba(0,0,0,0.12);
+        }
+        .overlay.visible .dialog { transform: translateY(0) scale(1); }
+        .dialog h3 { font-weight: 900; font-size: 17px; color: var(--fg); margin-bottom: 4px; }
+        .dialog p { color: var(--muted); font-size: 13px; margin-bottom: 14px; line-height: 1.6; }
+        .dialog textarea {
+            width: 100%; height: 180px; background: var(--header-bg);
+            border: 1px solid var(--border); border-radius: 9px; padding: 10px;
+            color: var(--fg); font-family: 'Tajawal', sans-serif; font-size: 13px;
+            resize: vertical; outline: none; transition: border-color 0.2s; line-height: 1.8;
+        }
+        .dialog textarea:focus { border-color: var(--accent); }
+        .dialog-btns { display: flex; gap: 10px; margin-top: 14px; }
+        .d-btn {
+            padding: 9px 22px; border-radius: 9px; border: none;
+            font-family: 'Tajawal', sans-serif; font-weight: 700; font-size: 14px;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .d-btn.primary { background: var(--accent); color: #fff; }
+        .d-btn.primary:hover { box-shadow: 0 3px 12px var(--accent-glow); transform: translateY(-1px); }
+        .d-btn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+        .d-btn.ghost:hover { border-color: var(--fg); color: var(--fg); }
+        .d-btn.red { background: var(--danger); color: #fff; }
+        .d-btn.red:hover { box-shadow: 0 3px 12px rgba(220,38,38,0.2); transform: translateY(-1px); }
+        .d-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+
+        .snack {
+            position: fixed; bottom: 20px; left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: var(--surface); border: 1px solid var(--border);
+            color: var(--fg); padding: 11px 22px; border-radius: 11px;
+            font-weight: 700; font-size: 13px; z-index: 200;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.1);
+            transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+            display: flex; align-items: center; gap: 8px; white-space: nowrap;
+        }
+        .snack.up { transform: translateX(-50%) translateY(0); }
+        .snack.err { border-color: var(--danger); }
+
+        /* مؤشر التحميل */
+        .table-loader {
+            position: absolute; inset: 0; top: 52px;
+            background: rgba(255,255,255,0.85); backdrop-filter: blur(2px);
+            display: none; align-items: center; justify-content: center;
+            z-index: 10; border-radius: 0 0 14px 14px;
+        }
+        .table-loader.visible { display: flex; }
+        .loader-content {
+            display: flex; flex-direction: column; align-items: center; gap: 10px;
+            color: var(--muted); font-weight: 700; font-size: 14px;
+        }
+        .loader-content i { font-size: 26px; color: var(--accent); }
+
+        /* شاشة التحميل الأولية */
+        .init-screen {
+            position: fixed; inset: 0; background: var(--bg);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 999; flex-direction: column; gap: 16px;
+            transition: opacity 0.4s;
+        }
+        .init-screen.hidden { opacity: 0; pointer-events: none; }
+        .init-spinner {
+            width: 40px; height: 40px; border: 3px solid var(--border-light);
+            border-top-color: var(--accent); border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .init-text { color: var(--muted); font-weight: 700; font-size: 15px; }
+
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+        @media (max-width: 768px) {
+            .nav-top { flex-direction: column; gap: 6px; align-items: flex-start; }
+            .stats-bar { font-size: 11px; gap: 12px; }
+            .tbl-btn { width: 44px; height: 30px; font-size: 12px; }
+            .main-area { padding: 12px; margin-top: 130px; }
+            .card-header { padding: 10px 14px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- شاشة التحميل الأولية -->
+    <div class="init-screen" id="initScreen">
+        <div class="init-spinner"></div>
+        <div class="init-text">جاري الاتصال بقاعدة البيانات...</div>
+    </div>
+
+    <!-- شريط التنقل -->
+    <nav class="top-nav" role="navigation" aria-label="تنقل الجداول">
+        <div class="nav-inner">
+            <div class="nav-top">
+                <div class="logo-area">
+                    <div class="logo-icon">
+                        <i class="fas fa-layer-group" style="color:#fff;font-size:15px;"></i>
+                    </div>
+                    <span class="logo-text">نظام الجداول</span>
+                    <span class="conn-dot off" id="connDot" title="حالة الاتصال"></span>
+                </div>
+                <div class="stats-bar">
+                    <div class="stat-item">
+                        <i class="fas fa-table" style="font-size:11px;"></i>
+                        <span>الجدول</span>
+                        <span class="stat-val" id="statTable">1</span>
+                    </div>
+                    <div class="stat-item">
+                        <i class="fas fa-pen" style="font-size:11px;"></i>
+                        <span>مملوء</span>
+                        <span class="stat-val" id="statFilled">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <i class="fas fa-database" style="font-size:11px;"></i>
+                        <span>إجمالي</span>
+                        <span class="stat-val" id="statTotal">0</span>
+                    </div>
+                </div>
+            </div>
+            <div class="tables-row" id="tablesRow" role="tablist"></div>
+        </div>
+    </nav>
+
+    <!-- منطقة الجدول -->
+    <main class="main-area">
+        <div class="table-card" id="tableCard">
+            <div class="card-header">
+                <div class="card-title">
+                    <h2 id="cardTitle">الجدول رقم 1</h2>
+                    <div class="live-dot"></div>
+                    <div class="saving-indicator" id="savingInd">
+                        <i class="fas fa-cloud-arrow-up"></i>
+                        <span>جاري الحفظ...</span>
+                    </div>
+                </div>
+                <div class="card-actions">
+                    <button class="act-btn" id="exportBtn" onclick="exportCSV()" aria-label="تصدير CSV">
+                        <i class="fas fa-file-csv"></i>تصدير
+                    </button>
+                    <button class="act-btn danger" id="clearBtn" onclick="openConfirmClear()" aria-label="مسح الجدول">
+                        <i class="fas fa-trash-alt"></i>مسح
+                    </button>
+                </div>
+            </div>
+            <div class="table-scroll" id="tableScroll">
+                <table id="dataTable" role="grid">
+                    <thead><tr id="tHead"></tr></thead>
+                    <tbody id="tBody"></tbody>
+                </table>
+            </div>
+            <div class="table-loader" id="tableLoader">
+                <div class="loader-content">
+                    <i class="fas fa-spinner fa-spin"></i>
+                    <span>جاري تحميل البيانات...</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- نافذة اللصق -->
+    <div class="overlay" id="pasteOverlay" role="dialog" aria-modal="true">
+        <div class="dialog">
+            <h3 id="pasteTitle">لصق البيانات</h3>
+            <p id="pasteDesc">ألصق القيم، كل قيمة في سطر منفصل</p>
+            <textarea id="pasteInput" placeholder="الصق البيانات هنا..." aria-label="حقل اللصق"></textarea>
+            <div class="dialog-btns">
+                <button class="d-btn primary" id="pasteApplyBtn" onclick="applyPaste()">تطبيق</button>
+                <button class="d-btn ghost" onclick="closeOverlay('pasteOverlay')">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة تأكيد المسح -->
+    <div class="overlay" id="clearOverlay" role="dialog" aria-modal="true">
+        <div class="dialog">
+            <h3>تأكيد مسح الجدول</h3>
+            <p>سيتم حذف جميع البيانات المدخلة في هذا الجدول من قاعدة البيانات. هذا الإجراء لا يمكن التراجع عنه.</p>
+            <div class="dialog-btns">
+                <button class="d-btn red" id="clearConfirmBtn" onclick="confirmClear()">نعم، امسح</button>
+                <button class="d-btn ghost" onclick="closeOverlay('clearOverlay')">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- إشعار -->
+    <div class="snack" id="snack">
+        <i id="snackIcon" class="fas fa-check-circle" style="color:var(--accent);"></i>
+        <span id="snackText"></span>
+    </div>
+
+    <script>
+        /* ========================================
+           إعدادات Firebase
+        ======================================== */
+        const firebaseConfig = {
+            apiKey: "AIzaSyDDJGZYUXa5EttWeCNVIoryQnHwqRAosEQ",
+            authDomain: "tajrba-8fe32.firebaseapp.com",
+            databaseURL: "https://tajrba-8fe32-default-rtdb.firebaseio.com",
+            projectId: "tajrba-8fe32",
+            storageBucket: "tajrba-8fe32.appspot.com",
+            messagingSenderId: "1025824662639",
+            appId: "1:1025824662639:android:533899fa6acf4c1e7d999a"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        /* ========================================
+           الإعدادات
+        ======================================== */
+        const TABLES_COUNT = 20;
+        const ROWS_COUNT = 100;
+
+        const COLS = [
+            { key: 'num',  label: 'الترتيب', editable: false, numeric: false },
+            { key: 'name', label: 'الأسماء', editable: true,  numeric: false },
+            { key: 'AR',   label: 'AR',      editable: true,  numeric: true  },
+            { key: 'IR',   label: 'IR',      editable: true,  numeric: true  },
+            { key: 'HG',   label: 'HG',      editable: true,  numeric: true  },
+            { key: 'IC',   label: 'IC',      editable: true,  numeric: true  },
+            { key: 'SN',   label: 'SN',      editable: true,  numeric: true  },
+            { key: 'MA',   label: 'MA',      editable: true,  numeric: true  },
+            { key: 'PC',   label: 'PC',      editable: true,  numeric: true  },
+            { key: 'Ang',  label: 'Ang',     editable: true,  numeric: true  },
+            { key: 'IT',   label: 'IT',      editable: true,  numeric: true  }
+        ];
+
+        let activeTable = 1;
+        let pasteCol = null;
+
+        /* ========================================
+           الكاش والبيانات المحلية
+        ======================================== */
+        const cache = {};              // cache[tableNum] = بيانات الجدول
+        const tableHasData = {};       // tableHasData[tableNum] = boolean
+        let totalFilled = 0;           // إجمالي الخلايا المملوءة في كل الجداول
+        let currentTableFilled = 0;    // خلايا الجدول الحالي المملوءة
+        let isConnected = false;
+
+        /* ========================================
+           بيانات فارغة
+        ======================================== */
+        function emptyData() {
+            const d = {};
+            for (let r = 1; r <= ROWS_COUNT; r++) {
+                d[r] = {};
+                COLS.forEach(c => { if (c.key !== 'num') d[r][c.key] = ''; });
+            }
+            return d;
+        }
+
+        /* ========================================
+           حساب الخلايا المملوءة من بيانات جاهزة
+        ======================================== */
+        function countFilledFromData(data) {
+            if (!data) return 0;
+            let count = 0;
+            for (let r = 1; r <= ROWS_COUNT; r++) {
+                if (!data[r]) continue;
+                COLS.forEach(c => {
+                    if (c.key !== 'num' && data[r][c.key] && data[r][c.key].trim() !== '') count++;
+                });
+            }
+            return count;
+        }
+
+        /* ========================================
+           قراءة البيانات من Firebase
+        ======================================== */
+        async function getTableData(n) {
+            if (cache[n]) return cache[n];
+
+            try {
+                const snapshot = await db.ref(`tables/${n}`).once('value');
+                const firebaseData = snapshot.val();
+
+                if (firebaseData) {
+                    // دمج مع الهيكل الفارغ لضمان اكتمال كل الصفوف والأعمدة
+                    const merged = emptyData();
+                    for (const r in firebaseData) {
+                        const rowNum = parseInt(r);
+                        if (rowNum >= 1 && rowNum <= ROWS_COUNT && merged[rowNum]) {
+                            for (const c in firebaseData[r]) {
+                                if (merged[rowNum][c] !== undefined) {
+                                    merged[rowNum][c] = firebaseData[r][c] || '';
+                                }
+                            }
+                        }
+                    }
+                    cache[n] = merged;
+                } else {
+                    cache[n] = emptyData();
+                }
+            } catch (err) {
+                console.error('خطأ في قراءة الجدول:', n, err);
+                cache[n] = cache[n] || emptyData();
+            }
+
+            return cache[n];
+        }
+
+        /* ========================================
+           كتابة البيانات في Firebase
+        ======================================== */
+        async function saveToFirebase(n) {
+            const data = cache[n];
+            if (!data) return;
+
+            try {
+                showSavingIndicator(true);
+                await db.ref(`tables/${n}`).set(data);
+                setConnectionState(true);
+            } catch (err) {
+                console.error('خطأ في حفظ الجدول:', n, err);
+                setConnectionState(false);
+                showSnack('فشل في حفظ البيانات، تحقق من الاتصال', true);
+            } finally {
+                showSavingIndicator(false);
+            }
+        }
+
+        /* ========================================
+           تحديث البيانات الوصفية (meta) في Firebase
+        ======================================== */
+        function updateMetaInFirebase() {
+            // fire-and-forget: نحدّث meta بدون انتظار لتسريع الواجهة
+            db.ref(`meta/${activeTable}`).set(currentTableFilled > 0);
+            db.ref('meta/total').set(totalFilled);
+        }
+
+        /* ========================================
+           تحديث الإحصائيات محلياً
+        ======================================== */
+        function updateStatsLocal() {
+            document.getElementById('statFilled').textContent = currentTableFilled;
+            document.getElementById('statTotal').textContent = totalFilled;
+        }
+
+        /* ========================================
+           حالة الاتصال
+        ======================================== */
+        function setConnectionState(connected) {
+            isConnected = connected;
+            const dot = document.getElementById('connDot');
+            dot.className = 'conn-dot ' + (connected ? 'on' : 'off');
+            dot.title = connected ? 'متصل' : 'غير متصل';
+        }
+
+        // مراقبة حالة الاتصال بـ Firebase
+        db.ref('.info/connected').on('value', snap => {
+            setConnectionState(snap.val() === true);
+        });
+
+        /* ========================================
+           مؤشر الحفظ
+        ======================================== */
+        function showSavingIndicator(show) {
+            document.getElementById('savingInd').classList.toggle('visible', show);
+        }
+
+        /* ========================================
+           Debounce للحفظ
+        ======================================== */
+        let saveTimeout = null;
+
+        function scheduleSave() {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(async () => {
+                await saveToFirebase(activeTable);
+                updateMetaInFirebase();
+            }, 1200);
+        }
+
+        /* ========================================
+           أزرار التنقل
+        ======================================== */
+        function buildNavButtons() {
+            const row = document.getElementById('tablesRow');
+            row.innerHTML = '';
+            for (let n = 1; n <= TABLES_COUNT; n++) {
+                const btn = document.createElement('button');
+                btn.className = 'tbl-btn';
+                if (n === activeTable) btn.classList.add('active');
+                if (tableHasData[n]) btn.classList.add('has-data');
+                btn.textContent = n;
+                btn.setAttribute('role', 'tab');
+                btn.setAttribute('aria-selected', n === activeTable ? 'true' : 'false');
+                btn.setAttribute('aria-label', `الجدول ${n}`);
+                btn.addEventListener('click', () => switchTo(n));
+                row.appendChild(btn);
+            }
+        }
+
+        function refreshButtonStates() {
+            document.querySelectorAll('.tbl-btn').forEach((btn, i) => {
+                const n = i + 1;
+                btn.classList.toggle('active', n === activeTable);
+                btn.classList.toggle('has-data', !!tableHasData[n]);
+                btn.setAttribute('aria-selected', n === activeTable ? 'true' : 'false');
+            });
+        }
+
+        /* ========================================
+           تبديل الجدول
+        ======================================== */
+        async function switchTo(n) {
+            if (n === activeTable) return;
+
+            // إيقاف أي حفظ معلق وحفظ فوري
+            clearTimeout(saveTimeout);
+            try { await saveToFirebase(activeTable); } catch {}
+            updateMetaInFirebase();
+
+            activeTable = n;
+            document.getElementById('statTable').textContent = n;
+            document.getElementById('cardTitle').textContent = `الجدول رقم ${n}`;
+            refreshButtonStates();
+
+            // إظهار مؤشر التحميل
+            const loader = document.getElementById('tableLoader');
+            loader.classList.add('visible');
+
+            try {
+                const data = await getTableData(n);
+                currentTableFilled = countFilledFromData(data);
+                renderTableWithData(data);
+                updateStatsLocal();
+            } catch (err) {
+                showSnack('فشل في تحميل الجدول', true);
+                renderTableWithData(emptyData());
+                currentTableFilled = 0;
+                updateStatsLocal();
+            }
+
+            loader.classList.remove('visible');
+
+            const card = document.getElementById('tableCard');
+            card.style.animation = 'none';
+            void card.offsetWidth;
+            card.style.animation = 'cardIn 0.35s ease-out';
+        }
+
+        /* ========================================
+           بناء الجدول (متزامن - يأخذ البيانات كمعامل)
+        ======================================== */
+        function renderTableWithData(data) {
+            // رأس الجدول
+            const head = document.getElementById('tHead');
+            head.innerHTML = '';
+            COLS.forEach(col => {
+                const th = document.createElement('th');
+                if (col.editable) {
+                    th.innerHTML = `
+                        <div class="th-inner">
+                            <button class="micro-btn paste" data-col="${col.key}" title="لصق في ${col.label}" aria-label="لصق في عمود ${col.label}">
+                                <i class="fas fa-paste"></i>
+                            </button>
+                            <span>${col.label}</span>
+                            <button class="micro-btn copy" data-copycol="${col.key}" title="نسخ ${col.label}" aria-label="نسخ عمود ${col.label}">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                            <button class="micro-btn clear" data-clearcol="${col.key}" title="مسح ${col.label}" aria-label="مسح عمود ${col.label}">
+                                <i class="fas fa-xmark"></i>
+                            </button>
+                        </div>`;
+                } else {
+                    th.textContent = col.label;
+                }
+                head.appendChild(th);
+            });
+
+            // صفوف الجدول
+            const body = document.getElementById('tBody');
+            body.innerHTML = '';
+            const frag = document.createDocumentFragment();
+
+            for (let r = 1; r <= ROWS_COUNT; r++) {
+                const tr = document.createElement('tr');
+                COLS.forEach(col => {
+                    const td = document.createElement('td');
+                    if (col.key === 'num') {
+                        td.innerHTML = `<div class="row-num">${r}</div>`;
+                    } else {
+                        td.contentEditable = 'true';
+                        td.setAttribute('data-r', r);
+                        td.setAttribute('data-c', col.key);
+                        td.setAttribute('data-num', col.numeric ? '1' : '0');
+                        td.setAttribute('role', 'gridcell');
+                        td.textContent = (data[r] && data[r][col.key]) || '';
+                    }
+                    tr.appendChild(td);
+                });
+                frag.appendChild(tr);
+            }
+            body.appendChild(frag);
+            document.getElementById('tableScroll').scrollTop = 0;
+        }
+
+        /* ========================================
+           تحديث الكاش من الخلايا المعروضة
+        ======================================== */
+        function syncCellsToCache() {
+            const cells = document.querySelectorAll('#tBody td[contenteditable]');
+            if (cells.length === 0) return;
+            const data = cache[activeTable] || emptyData();
+            cells.forEach(td => {
+                const r = parseInt(td.getAttribute('data-r'));
+                const c = td.getAttribute('data-c');
+                if (!data[r]) data[r] = {};
+                data[r][c] = td.textContent.trim();
+            });
+            cache[activeTable] = data;
+        }
+
+        /* ========================================
+           أحداث الجدول
+        ======================================== */
+        const tBody = document.getElementById('tBody');
+
+        // الكتابة - فلترة الأرقام
+        tBody.addEventListener('input', e => {
+            const td = e.target;
+            if (!td.hasAttribute('data-r')) return;
+            if (td.getAttribute('data-num') === '1') {
+                const cleaned = td.textContent.replace(/[^\d.\-]/g, '');
+                if (cleaned !== td.textContent) {
+                    const sel = window.getSelection();
+                    const offset = sel.focusOffset - (td.textContent.length - cleaned.length);
+                    td.textContent = cleaned;
+                    try {
+                        const range = document.createRange();
+                        range.setStart(td.firstChild || td, Math.max(0, offset));
+                        range.collapse(true);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                    } catch {}
+                }
+            }
+        });
+
+        // مغادرة الخلية - تحديث الكاش والإحصائيات وجدولة الحفظ
+        tBody.addEventListener('focusout', e => {
+            const td = e.target;
+            if (!td.hasAttribute('data-r')) return;
+            td.classList.remove('cell-error');
+            const r = parseInt(td.getAttribute('data-r'));
+            const c = td.getAttribute('data-c');
+            const val = td.textContent.trim();
+            const isNum = td.getAttribute('data-num') === '1';
+
+            if (isNum && val !== '' && isNaN(parseFloat(val))) {
+                td.classList.add('cell-error');
+                return;
+            }
+
+            // تحديث الكاش
+            const data = cache[activeTable] || emptyData();
+            if (!data[r]) data[r] = {};
+            data[r][c] = val;
+            cache[activeTable] = data;
+
+            // تحديث الإحصائيات محلياً
+            const newFilled = countFilledFromData(data);
+            if (newFilled !== currentTableFilled) {
+                totalFilled = totalFilled - currentTableFilled + newFilled;
+                currentTableFilled = newFilled;
+                tableHasData[activeTable] = newFilled > 0;
+                updateStatsLocal();
+                refreshButtonStates();
+            }
+
+            scheduleSave();
+        });
+
+        // لصق مباشر في خلية رقمية
+        tBody.addEventListener('paste', e => {
+            const td = e.target;
+            if (!td.hasAttribute('data-r')) return;
+            if (td.getAttribute('data-num') === '1') {
+                e.preventDefault();
+                const text = (e.clipboardData || window.clipboardData).getData('text');
+                td.textContent = text.replace(/[^\d.\-]/g, '');
+            }
+        });
+
+        // التنقل بلوحة المفاتيح
+        tBody.addEventListener('keydown', e => {
+            const td = e.target;
+            if (!td.hasAttribute('data-r')) return;
+            const row = parseInt(td.getAttribute('data-r'));
+            const colKey = td.getAttribute('data-c');
+            const colIdx = COLS.findIndex(c => c.key === colKey);
+            let target = null;
+
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const nextTr = td.parentElement.nextElementSibling;
+                if (nextTr) target = nextTr.children[colIdx];
+            } else if (e.key === 'Tab') {
+                e.preventDefault();
+                if (e.shiftKey) {
+                    if (colIdx > 1) target = td.parentElement.children[colIdx - 1];
+                    else if (row > 1) {
+                        const prevTr = td.parentElement.previousElementSibling;
+                        if (prevTr) target = prevTr.children[COLS.length - 1];
+                    }
+                } else {
+                    if (colIdx < COLS.length - 1) target = td.parentElement.children[colIdx + 1];
+                    else if (row < ROWS_COUNT) {
+                        const nextTr = td.parentElement.nextElementSibling;
+                        if (nextTr) target = nextTr.children[1];
+                    }
+                }
+            } else if (e.key === 'ArrowDown' && e.ctrlKey) {
+                e.preventDefault();
+                const nextTr = td.parentElement.nextElementSibling;
+                if (nextTr) target = nextTr.children[colIdx];
+            } else if (e.key === 'ArrowUp' && e.ctrlKey) {
+                e.preventDefault();
+                const prevTr = td.parentElement.previousElementSibling;
+                if (prevTr) target = prevTr.children[colIdx];
+            }
+
+            if (target && target.contentEditable === 'true') {
+                target.focus();
+                const range = document.createRange();
+                range.selectNodeContents(target);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+        });
+
+        /* ========================================
+           أحداث أزرار الرأس
+        ======================================== */
+        document.getElementById('tHead').addEventListener('click', e => {
+            const pasteBtn = e.target.closest('.micro-btn.paste');
+            if (pasteBtn) {
+                pasteCol = pasteBtn.getAttribute('data-col');
+                const colInfo = COLS.find(c => c.key === pasteCol);
+                document.getElementById('pasteTitle').textContent = `لصق في عمود ${colInfo.label}`;
+                document.getElementById('pasteDesc').textContent =
+                    'ألصق القيم بحيث يكون كل سطر مقابل صف بالترتيب (السطر الأول = الصف 1، السطر الثاني = الصف 2 ...)';
+                document.getElementById('pasteInput').value = '';
+                openOverlay('pasteOverlay');
+                setTimeout(() => document.getElementById('pasteInput').focus(), 300);
+                return;
+            }
+
+            const copyBtn = e.target.closest('.micro-btn.copy');
+            if (copyBtn) {
+                copyColumn(copyBtn.getAttribute('data-copycol'));
+                return;
+            }
+
+            const clearBtn = e.target.closest('.micro-btn.clear');
+            if (clearBtn) {
+                clearSingleColumn(clearBtn.getAttribute('data-clearcol'));
+            }
+        });
+
+        /* ========================================
+           لصق في عمود
+        ======================================== */
+        async function applyPaste() {
+            const text = document.getElementById('pasteInput').value;
+            let lines = text.split('\n').map(l => l.trim());
+
+            if (lines.length === 0 || (lines.length === 1 && lines[0] === '')) {
+                showSnack('لا توجد بيانات للصق', true);
+                return;
+            }
+
+            const applyBtn = document.getElementById('pasteApplyBtn');
+            applyBtn.disabled = true;
+            applyBtn.textContent = 'جاري التطبيق...';
+
+            const colInfo = COLS.find(c => c.key === pasteCol);
+            const data = cache[activeTable] || emptyData();
+            let applied = 0;
+
+            for (let i = 0; i < Math.min(lines.length, ROWS_COUNT); i++) {
+                const rowNum = i + 1;
+                if (!data[rowNum]) data[rowNum] = {};
+                const lineVal = lines[i];
+
+                if (colInfo.numeric) {
+                    const cleaned = lineVal.replace(/[^\d.\-]/g, '');
+                    data[rowNum][pasteCol] = (cleaned !== '' && !isNaN(parseFloat(cleaned))) ? cleaned : '';
+                } else {
+                    data[rowNum][pasteCol] = lineVal;
+                }
+                applied++;
+            }
+
+            cache[activeTable] = data;
+
+            try {
+                await saveToFirebase(activeTable);
+
+                // تحديث الإحصائيات
+                const newFilled = countFilledFromData(data);
+                totalFilled = totalFilled - currentTableFilled + newFilled;
+                currentTableFilled = newFilled;
+                tableHasData[activeTable] = newFilled > 0;
+                updateStatsLocal();
+                refreshButtonStates();
+                updateMetaInFirebase();
+
+                renderTableWithData(data);
+                closeOverlay('pasteOverlay');
+                showSnack(`تم تعبئة ${applied} صف في عمود ${colInfo.label}`);
+            } catch (err) {
+                showSnack('فشل في حفظ البيانات الملصقة', true);
+            }
+
+            applyBtn.disabled = false;
+            applyBtn.textContent = 'تطبيق';
+        }
+
+        /* ========================================
+           نسخ عمود كامل
+        ======================================== */
+        function copyColumn(colKey) {
+            const data = cache[activeTable] || emptyData();
+            const colInfo = COLS.find(c => c.key === colKey);
+            const values = [];
+
+            for (let r = 1; r <= ROWS_COUNT; r++) {
+                const val = (data[r] && data[r][colKey]) ? data[r][colKey].trim() : '';
+                if (colInfo.numeric) {
+                    values.push(val !== '' ? val : '0');
+                } else {
+                    values.push(val);
+                }
+            }
+
+            const textToCopy = values.join('\n');
+
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                showSnack(`تم نسخ ${ROWS_COUNT} قيمة من عمود ${colInfo.label}`);
+            }).catch(() => {
+                const ta = document.createElement('textarea');
+                ta.value = textToCopy;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    showSnack(`تم نسخ ${ROWS_COUNT} قيمة من عمود ${colInfo.label}`);
+                } catch {
+                    showSnack('فشل في النسخ', true);
+                }
+                document.body.removeChild(ta);
+            });
+        }
+
+        /* ========================================
+           مسح عمود واحد
+        ======================================== */
+        async function clearSingleColumn(colKey) {
+            const data = cache[activeTable] || emptyData();
+            for (let r = 1; r <= ROWS_COUNT; r++) {
+                if (data[r]) data[r][colKey] = '';
+            }
+            cache[activeTable] = data;
+
+            try {
+                await saveToFirebase(activeTable);
+
+                const newFilled = countFilledFromData(data);
+                totalFilled = totalFilled - currentTableFilled + newFilled;
+                currentTableFilled = newFilled;
+                tableHasData[activeTable] = newFilled > 0;
+                updateStatsLocal();
+                refreshButtonStates();
+                updateMetaInFirebase();
+
+                renderTableWithData(data);
+                const colInfo = COLS.find(c => c.key === colKey);
+                showSnack(`تم مسح عمود ${colInfo.label}`);
+            } catch (err) {
+                showSnack('فشل في مسح العمود', true);
+            }
+        }
+
+        /* ========================================
+           مسح الجدول بالكامل
+        ======================================== */
+        function openConfirmClear() { openOverlay('clearOverlay'); }
+
+        async function confirmClear() {
+            const confirmBtn = document.getElementById('clearConfirmBtn');
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = 'جاري المسح...';
+
+            const newData = emptyData();
+            cache[activeTable] = newData;
+
+            try {
+                await saveToFirebase(activeTable);
+
+                const newFilled = 0;
+                totalFilled = totalFilled - currentTableFilled + newFilled;
+                currentTableFilled = newFilled;
+                tableHasData[activeTable] = false;
+                updateStatsLocal();
+                refreshButtonStates();
+                updateMetaInFirebase();
+
+                renderTableWithData(newData);
+                closeOverlay('clearOverlay');
+                showSnack(`تم مسح الجدول رقم ${activeTable}`);
+            } catch (err) {
+                showSnack('فشل في مسح الجدول', true);
+            }
+
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = 'نعم، امسح';
+        }
+
+        /* ========================================
+           تصدير CSV
+        ======================================== */
+        function exportCSV() {
+            const data = cache[activeTable] || emptyData();
+            let csv = '\uFEFF';
+            csv += COLS.map(c => c.label).join(',') + '\n';
+            for (let r = 1; r <= ROWS_COUNT; r++) {
+                const row = [r];
+                COLS.forEach(c => {
+                    if (c.key !== 'num') {
+                        const val = (data[r] && data[r][c.key]) || '';
+                        row.push(`"${val.replace(/"/g, '""')}"`);
+                    }
+                });
+                csv += row.join(',') + '\n';
+            }
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `table_${activeTable}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showSnack(`تم تصدير الجدول رقم ${activeTable}`);
+        }
+
+        /* ========================================
+           النوافذ المنبثقة
+        ======================================== */
+        function openOverlay(id) { document.getElementById(id).classList.add('visible'); }
+        function closeOverlay(id) { document.getElementById(id).classList.remove('visible'); }
+
+        document.querySelectorAll('.overlay').forEach(ov => {
+            ov.addEventListener('click', e => { if (e.target === ov) ov.classList.remove('visible'); });
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                document.querySelectorAll('.overlay.visible').forEach(ov => ov.classList.remove('visible'));
+            }
+        });
+
+        /* ========================================
+           الإشعارات
+        ======================================== */
+        let snackTimer;
+        function showSnack(msg, isError = false) {
+            const el = document.getElementById('snack');
+            const icon = document.getElementById('snackIcon');
+            document.getElementById('snackText').textContent = msg;
+            el.classList.toggle('err', isError);
+            icon.className = isError ? 'fas fa-exclamation-triangle' : 'fas fa-check-circle';
+            icon.style.color = isError ? 'var(--danger)' : 'var(--accent)';
+            el.classList.add('up');
+            clearTimeout(snackTimer);
+            snackTimer = setTimeout(() => el.classList.remove('up'), 2800);
+        }
+
+        /* ========================================
+           تحميل البيانات الوصفية (meta) من Firebase
+        ======================================== */
+        async function loadMeta() {
+            try {
+                const snapshot = await db.ref('meta').once('value');
+                const meta = snapshot.val() || {};
+                totalFilled = meta.total || 0;
+                for (let n = 1; n <= TABLES_COUNT; n++) {
+                    tableHasData[n] = !!meta[n];
+                }
+                setConnectionState(true);
+            } catch (err) {
+                console.error('خطأ في تحميل meta:', err);
+                setConnectionState(false);
+                totalFilled = 0;
+                for (let n = 1; n <= TABLES_COUNT; n++) {
+                    tableHasData[n] = false;
+                }
+            }
+        }
+
+        /* ========================================
+           حفظ عند مغادرة الصفحة
+        ======================================== */
+        window.addEventListener('beforeunload', () => {
+            syncCellsToCache();
+            if (cache[activeTable]) {
+                // fire-and-forget: نرسل البيانات دون انتظار
+                db.ref(`tables/${activeTable}`).set(cache[activeTable]);
+                updateMetaInFirebase();
+            }
+        });
+
+        /* ========================================
+           التهيئة الرئيسية
+        ======================================== */
+        async function init() {
+            const initScreen = document.getElementById('initScreen');
+
+            try {
+                // 1. تحميل البيانات الوصفية
+                await loadMeta();
+
+                // 2. تحميل بيانات الجدول الأول
+                const data = await getTableData(1);
+                currentTableFilled = countFilledFromData(data);
+
+                // 3. بناء الواجهة
+                buildNavButtons();
+                renderTableWithData(data);
+                updateStatsLocal();
+
+                // 4. إخفاء شاشة التحميل
+                initScreen.classList.add('hidden');
+                setTimeout(() => initScreen.remove(), 500);
+
+            } catch (err) {
+                console.error('خطأ في التهيئة:', err);
+                initScreen.querySelector('.init-text').textContent = 'فشل الاتصال بقاعدة البيانات';
+                initScreen.querySelector('.init-spinner').style.borderTopColor = 'var(--danger)';
+
+                // محاولة العمل بدون اتصال
+                buildNavButtons();
+                renderTableWithData(emptyData());
+                updateStatsLocal();
+                setConnectionState(false);
+
+                initScreen.classList.add('hidden');
+                setTimeout(() => initScreen.remove(), 500);
+                showSnack('غير متصل بقاعدة البيانات - البيانات محلية فقط', true);
+            }
+        }
+
+        // بدء التشغيل
+        init();
+    </script>
+</body>
+</html>
